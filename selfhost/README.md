@@ -9,6 +9,19 @@ The gate runs the `server/room-join.js` handler the web app expects — it verif
 wallet signature, evaluates the room's gate with `@app/core`'s `evalGate`, and (as a room
 super-admin) adds the wallet's inbox to the XMTP-MLS group.
 
+## Patched minimal OS runtime
+
+The gate image reconstructs its existing Ubuntu 24.04 library slices during the
+image build because the prebuilt chiseled runtime still contains vulnerable glibc.
+`build-gate-rootfs.mjs` verifies pinned Canonical Chisel binaries, wrapper and slice
+definitions, then uses signed public Ubuntu archives. It refuses libc6 older than
+2.39-0ubuntu8.13. The final image starts from scratch and receives only the runtime
+slices, pinned Node executable and application; build helpers, shells and package
+managers stay outside it. Existing non-root/read-only/volume policies remain.
+The container regression checks the actual libc metadata, and the required image
+scan still rejects high/critical findings. Building an image does not install it or
+change any running gate, mail service or forwarding schedule.
+
 ## What's here
 
 - `gate-server.mjs` — Node HTTP server that wraps `server/room-join.js`; serves `POST /api/room-join` (+ `/health`) with CORS.
