@@ -17,7 +17,7 @@ export default defineConfig(({ command, isPreview }) => {
     ["buffer", "buffer/"], ["process", "process/browser.js"],
     ["util", "util/"], ["stream", "stream-browserify"], ["events", "events/"],
   ].map(([name, dependency]) => ({
-    find: new RegExp(`^(?:node:)?${name}$`), replacement: require.resolve(dependency),
+    find: new RegExp(`^(?:node:)?${name}/?$`), replacement: require.resolve(dependency),
   }));
   const banner = `import { Buffer as __chatBuffer, process as __chatProcess, global as __chatGlobal } from ${JSON.stringify(globals)};
     globalThis.Buffer = globalThis.Buffer || __chatBuffer;

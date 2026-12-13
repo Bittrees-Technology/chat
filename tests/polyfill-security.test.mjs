@@ -51,7 +51,7 @@ test('development optimizer preserves globals, core imports and workspace resolu
   // can execute its ESM initialization without a server or a real wallet.
   const result = await esbuild({
     ...options, banner: undefined, bundle: true, write: false, format: 'iife',
-    stdin: { contents: `${banner}\n${readFileSync(entry, 'utf8')}`, resolveDir: app, sourcefile: entry },
+    stdin: { contents: `${banner}\n${readFileSync(entry, 'utf8')}`, resolveDir: fileURLToPath(new URL('./fixtures/', import.meta.url)), sourcefile: entry },
     plugins: [{ name: 'vite-config-aliases', setup(builder) {
       for (const alias of config.resolve.alias.filter(value => value.find instanceof RegExp)) {
         builder.onResolve({ filter: alias.find }, () => ({ path: alias.replacement }));
