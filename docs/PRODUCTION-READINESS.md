@@ -29,6 +29,20 @@ See [REMAINING-WORK.md](REMAINING-WORK.md) for the consolidated unfinished backl
 | 23 | Wallet-email request recovery | PRs #105–107 provide cancellation, durable receipt recovery and reviewed encrypted receipt backup; actual cross-origin/device acceptance remains |
 | Later | Voice, presence, optional relays | Product expansion, after core production readiness |
 
+## Browser compatibility dependencies
+
+The web build uses only its five required Node compatibility shims, with the same
+providers used by the development optimizer and production bundler. The former
+all-stdlib plugin and unused crypto implementation are removed; the lock graph
+contains no elliptic, crypto-browserify or node-stdlib-browser package. Existing
+package versions outside that removed graph remain fixed. Isolated runtime tests
+exercise Buffer, process/nextTick, global, util, streams and events in both modes,
+and preserve the browser Web Crypto object. The standard audit threshold remains
+unchanged. Older dated dependency findings below describe their original snapshot.
+
+This source change does not install a runtime, deploy an app, alter Acer services,
+activate forwarding or close physical-device and operational launch gates.
+
 ## 27 October release candidate
 
 Public `/about`, `/support`, `/security`, `/privacy`, `/service` and Spanish help pages have canonical metadata and a public-only sitemap. The app workspace, API, mailbox and administration routes remain excluded from indexing. Unknown paths no longer fall back to the app with HTTP200. Lightweight AI discovery guidance grants no access to private features. Chat Admin and chat@bittrees.org are the confirmed public operator/contact; the service remains a preview until external acceptance is complete.
