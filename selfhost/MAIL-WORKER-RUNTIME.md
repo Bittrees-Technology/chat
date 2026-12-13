@@ -18,7 +18,7 @@ Use explicit empty user/global npm configuration files and an isolated cache whe
 validating a host, so unrelated credentials and package-manager configuration are
 not involved. Installation scripts are unnecessary for the pinned, bundled XMTP
 native bindings. The lock pins Node SDK 6.0.0, node-bindings 1.10.0, viem 2.53.1,
-svix 2.5.0 and ws 8.21.0. The worker does not need the frontend build dependencies.
+svix 2.5.0 and ws 8.23.0. The worker does not need the frontend build dependencies.
 
 From a Linux checkout using Node 24, run:
 

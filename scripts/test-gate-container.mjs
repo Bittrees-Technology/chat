@@ -97,6 +97,12 @@ try {
   assert.throws(() => docker('exec', name, 'npm', '--version'));
   assert.throws(() => docker('exec', name, 'sh', '-c', 'true'));
   node(`import fs from 'node:fs'; if (!fs.existsSync('/etc/ssl/certs/ca-certificates.crt')) throw new Error('System TLS CA bundle missing');`);
+  node(`import assert from 'node:assert/strict'; import fs from 'node:fs';
+    const block=fs.readFileSync('/var/lib/dpkg/status','utf8').split(/\\n\\n/).find(value=>/^Package: libc6$/m.test(value));
+    const version=block?.match(/^Version: (.+)$/m)?.[1];
+    assert.match(version||'',/^2\\.39-0ubuntu8\\.(\\d+)$/);
+    assert.ok(Number(version.split('.').at(-1))>=13,'Gate image must include patched Noble glibc');`);
+
   docker('stop', name); docker('rm', name); run();
   node(`import assert from 'node:assert/strict'; import fs from 'node:fs'; assert.equal(fs.readFileSync('/data/persistence-probe','utf8'), 'synthetic persistence check');`);
   console.log('Gate Compose: Node24.22.1 with license, bounded diagnostic logs, loopback-only published port, independent host port, non-root, read-only root, no capabilities, no privilege escalation, native SDK, HTTP rejection, persistent volume and absence of shell/package managers passed.');

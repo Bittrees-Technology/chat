@@ -11,9 +11,17 @@ RUN chmod -R u=rwX,go=rX /gate-source
 RUN install -d -o 65532 -g 65532 -m 0700 /data \
     && install -d -o 65532 -g 65532 -m 0755 /home/nonroot
 
-# The chiseled Ubuntu runtime supplies glibc, CA certificates, and the patched
-# system libraries required by the native XMTP SDK. Node remains pinned above.
-FROM mcr.microsoft.com/dotnet/runtime-deps:8.0-noble-chiseled@sha256:f5647b6da1c1c4b49e2867121bacb3a366e092c15afea801ba575446a48968df
+# Prebuilt Noble runtime images still contain vulnerable glibc. Recreate only
+# their established library slices using pinned Canonical tooling and definitions.
+FROM node:24.22.1-trixie-slim@sha256:43b9ba1142b8dcf33fa8f922ca1be85714adc444e0586c7cf7726daaeabc1bea AS runtime-rootfs
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates file \
+    && rm -rf /var/lib/apt/lists/*
+COPY selfhost/build-gate-rootfs.mjs /build-gate-rootfs.mjs
+RUN node /build-gate-rootfs.mjs
+
+# No build helpers, shells or package managers enter the deployed image.
+FROM scratch
+COPY --from=runtime-rootfs /rootfs/ /
 # Keep the runtime shell-free and retain the established Node executable path.
 COPY --from=dependencies /usr/local/bin/node /nodejs/bin/node
 COPY --from=dependencies /usr/local/LICENSE /nodejs/LICENSE
