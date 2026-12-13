@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type UserConfig } from "vite";
 import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import inject from "@rollup/plugin-inject";
@@ -55,8 +55,14 @@ export default defineConfig(({ command, isPreview }) => {
       target: "esnext", inject: [globals],
       define: { Buffer: "Buffer", process: "process", global: "global" },
       banner: command === "serve" ? { js: banner } : undefined,
+      // Vite excludes this shared ESM provider from prebundling, but esbuild
+      // must still bundle it when injecting globals into a workspace dependency.
+      plugins: [{ name: "chat-browser-globals", setup(build) {
+        build.onResolve({ filter: /browser-globals\.mjs$/ }, args =>
+          args.path === globals ? { path: globals, external: false } : undefined);
+      } }],
     },
-  },
+  } satisfies NonNullable<UserConfig["optimizeDeps"]>,
   preview: { headers: nativePreview ? { "Content-Security-Policy": policy } : undefined },
   worker: { format: "es" },
   build: {
