@@ -1,3 +1,4 @@
+import { SyncStorageFailure, readSyncStorageReply } from "../server/sync-storage-diagnostics.js";
 import { parseSyncStorage, syncPayloadVersion, syncSigningAddress, SYNC_PAYLOAD_VERSIONS } from "../server/sync-format.js";
 import { recoverMessageAddress, keccak256, stringToHex } from "viem";
 import { SYNC_AUTH_MAX_AGE, syncGrantMessage, syncWriteMessage, syncRevokeDeviceMessage, syncRevokeAllMessage } from "../packages/core/src/syncAuth.js";
@@ -17,11 +18,13 @@ const revokedKey = (grant) => `${PREFIX}revoked:${grant.address.toLowerCase()}:$
 const same = (left, right) => left.toLowerCase() === right.toLowerCase();
 async function kv(cmd) {
   if (!KV_URL || !KV_TOKEN) throw new Error("Sync storage is unavailable");
-  const r = await fetch(KV_URL, { method: "POST", headers: { Authorization: `Bearer ${KV_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(cmd), signal: AbortSignal.timeout(5000) });
-  if (!r.ok) throw new Error("Sync storage is unavailable");
-  const result = await r.json();
-  if (result.error) throw new Error("Storage command failed");
-  return result.result;
+  try {
+    const r = await fetch(KV_URL, { method: "POST", headers: { Authorization: `Bearer ${KV_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(cmd), signal: AbortSignal.timeout(5000) });
+    return await readSyncStorageReply(r);
+  } catch (error) {
+    if (error instanceof SyncStorageFailure) throw error;
+    throw new SyncStorageFailure();
+  }
 }
 
 // Authorization, exact prior bytes, revision and the monotonic format floor
@@ -71,10 +74,14 @@ export default async function handler(req, res) {
   const route = "/api/usersync";
   const startedAt = Date.now();
   const method = String(req?.method || "unknown");
+  const action = req?.body?.action;
+  const operation = method === "GET" ? "read" : method !== "POST" ? "unknown"
+    : action === "write" ? "save" : action === "revoke-device" ? "revoke-one"
+    : action === "revoke-all" ? "revoke-all" : "unknown";
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   const respond = (status, body) => {
-    logEvent("request.completed", { route, method, status, durationMs: Date.now() - startedAt, outcome: status >= 500 ? "error" : "completed" });
+    logEvent("request.completed", { route, method, mode: operation, status, durationMs: Date.now() - startedAt, outcome: status >= 500 ? "error" : "completed" });
     return res.status(status).json(body);
   };
   try {
@@ -133,5 +140,10 @@ export default async function handler(req, res) {
     if (accepted === 0) return respond(409, { stale: true, revision });
     if (accepted !== 1) throw new Error("Invalid storage result");
     return respond(200, { ok: true, revision, minPayloadVersion: Math.max(current.minPayloadVersion, payloadVersion) });
-  } catch { return respond(503, { error: "Sync storage is temporarily unavailable. Your local data is unchanged." }); }
+  } catch (error) {
+    logEvent("sync.storage.failure", { route, method, mode: operation,
+      result: error instanceof SyncStorageFailure ? error.reason : "unknown",
+      outcome: operation === "read" ? "unavailable" : "unconfirmed" });
+    return respond(503, { error: "Sync storage is temporarily unavailable. Your local data is unchanged." });
+  }
 }
