@@ -35,6 +35,6 @@
     "stream-browserify": "3.0.0",
     "typescript": "^5.6.3",
     "util": "0.12.5",
-    "vite": "6.4.5"
+    "vite": "6.4.6"
   }
 }
