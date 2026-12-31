@@ -30,24 +30,28 @@
       "esbuild"
     ],
     "overrides": {
-      "ws@>=8.0.0 <8.23.0": "8.23.0",
-      "ws@>=7.0.0 <7.5.14": "7.5.14",
+      "ws@>=8.0.0 <8.23.4": "8.23.4",
+      "ws@>=7.0.0 <7.5.16": "7.5.16",
       "postcss@>=8.0.0 <8.5.23": "8.5.23",
       "undici@>=7.0.0 <7.30.1": "7.30.1",
       "zod@<4.6.6": "4.6.6",
       "nanoid@>=3.0.0 <3.3.18": "3.3.18",
       "browserslist@>=4.0.0 <4.28.7": "4.28.7",
       "baseline-browser-mapping@>=2.0.0 <2.11.0": "2.11.0",
-      "@pushprotocol/restapi>axios": "0.34.0",
+      "@pushprotocol/restapi>axios": "0.36.0",
       "@pushprotocol/restapi>uuid": "11.1.1",
       "@pushprotocol/restapi>joi": "17.13.9",
       "@xmtp/browser-sdk@7.0.0>@xmtp/wasm-bindings": "file:vendor/xmtp-consent/xmtp-wasm-bindings-1.10.0-chat-consent.5-e3bce6f83137.tgz",
       "@xmtp/browser-sdk@7.0.0": "file:vendor/xmtp-browser-recovery/xmtp-browser-sdk-7.0.0-chat-recovery.1-3fed12e468f3.tgz",
-      "axios@>=1.0.0 <1.20.0": "1.20.0",
+      "axios@>=1.0.0 <1.22.0": "1.22.0",
       "source-map-js@<1.2.2": "1.2.2",
       "pbkdf2@<3.1.7": "3.1.7",
       "follow-redirects@<1.16.2": "1.16.2",
-      "qs@>=6.7.0 <6.16.1": "6.16.1"
+      "qs@>=6.7.0 <6.16.1": "6.16.1",
+      "parse5@>=8.0.0 <8.1.1": "8.1.1",
+      "es-toolkit@>=1.26.0 <1.53.1": "1.53.1",
+      "semver@>=7.0.0 <7.8.6": "7.8.6",
+      "semver@>=6.0.0 <6.3.2": "6.3.2"
     },
     "patchedDependencies": {
       "@pushprotocol/restapi@1.7.32": "patches/@pushprotocol__restapi@1.7.32.patch"
