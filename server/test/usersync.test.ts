@@ -6,12 +6,20 @@ const account = privateKeyToAccount(`0x${"3".repeat(64)}`);
 const device = privateKeyToAccount(`0x${"4".repeat(64)}`);
 const service = "https://chirpy.example/api/usersync";
 let handler; let records: Map<string,string>; let storageDown;
+let storageFault = ""; let commitBeforeFailure = false;
+function faultReply() {
+  if (storageFault === "timeout") throw new DOMException("PRIVATE_PROVIDER_SENTINEL", "TimeoutError");
+  if (storageFault === "generic") return new Response(JSON.stringify({error:"PRIVATE_PROVIDER_SENTINEL"}),{status:503});
+  if (storageFault === "ambiguous") return new Response(JSON.stringify({error:"ERR DB capacity quota exceeded",result:[1]}));
+  return new Response(JSON.stringify({error:"ERR DB capacity quota exceeded"}),{status:storageFault === "quota-2xx" ? 200 : 503});
+}
 beforeEach(async () => {
-  vi.resetModules(); records = new Map(); storageDown = false;
+  vi.resetModules(); records = new Map(); storageDown = false; storageFault = ""; commitBeforeFailure = false;
   vi.stubEnv("KV_REST_API_URL", "https://kv.example"); vi.stubEnv("KV_REST_API_TOKEN", "test"); vi.stubEnv("CHIRPY_SYNC_SERVICE_URL", service);
   vi.stubGlobal("fetch", vi.fn(async (_url, options) => {
     if (storageDown) return { ok: false, status: 503 };
     const cmd = JSON.parse(options.body); let result;
+    if (cmd[0] === "EVAL" && storageFault && !commitBeforeFailure) return faultReply();
     if (cmd[0] === "MGET") result = cmd.slice(1).map((key) => records.get(key) ?? null);
     else if (cmd[0] === "EVAL") {
       const count = Number(cmd[2]); const keys = cmd.slice(3, 3 + count); const args = cmd.slice(3 + count);
@@ -30,7 +38,8 @@ beforeEach(async () => {
         else { records.set(keys[1], '1'); result = [1, epoch]; }
       }
     } else throw new Error("Expected atomic EVAL or MGET");
-    return { ok: true, json: async () => ({ result }) };
+    if (cmd[0] === "EVAL" && storageFault) return faultReply();
+    return new Response(JSON.stringify({ result }));
   }));
   handler = (await import("../../api/usersync.js")).default;
 });
@@ -163,4 +172,48 @@ it.each([1,2])('preserves signing-address spelling during v%s upgrade or later w
  expect(JSON.parse(JSON.parse(records.get(upgradedKey)!).blob).address).toBe(account.address);
  expect(JSON.parse(records.get(upgradedKey)!).revision).toBe(4);
  if(version===1)expect(records.get(legacyKey)).toBe(original);
+});
+
+async function diagnosticMutation(operation: string) {
+  if (operation === "save") return write();
+  if (operation === "revoke-one") {
+    const authorization = await grant();
+    return {action:"revoke-device",address:account.address,authorization,signature:await device.signMessage({message:syncRevokeDeviceMessage(authorization)})};
+  }
+  const value = {action:"revoke-all",address:account.address,epoch:0,expiresAt:Date.now()+60000};
+  return {...value,signature:await account.signMessage({message:syncRevokeAllMessage(service,value.address,value.epoch,value.expiresAt)})};
+}
+const failureCases = ["save","revoke-one","revoke-all"].flatMap(operation =>
+  ["quota-http","quota-2xx","generic","timeout","ambiguous"].map(fault=>({operation,fault})));
+it.each(failureCases)("reports only sanitized $operation/$fault storage evidence",async({operation,fault})=>{
+  const info=vi.spyOn(console,"info").mockImplementation(()=>{});
+  try {
+    storageFault=fault;
+    const request=await diagnosticMutation(operation);
+    expect((await call({},"GET")).code).toBe(200);
+    const response=await call(request);
+    expect(response.code).toBe(503);
+    expect(response.body).toEqual({error:"Sync storage is temporarily unavailable. Your local data is unchanged."});
+    const entries=info.mock.calls.map(args=>JSON.parse(String(args[0])));
+    const evidence=entries.find(x=>x.event==="sync.storage.failure");
+    expect(evidence).toMatchObject({mode:operation,result:fault.startsWith("quota-")?"capacity-quota":"unknown",outcome:"unconfirmed"});
+    const logs=JSON.stringify(entries);
+    for(const sentinel of [account.address,account.address.toLowerCase(),device.address,request.signature,"PRIVATE_PROVIDER_SENTINEL","chirpy:usersync:","ERR DB capacity quota exceeded"]) expect(logs).not.toContain(sentinel);
+    expect(records.size).toBe(0);
+  } finally {info.mockRestore();}
+});
+it.each(["save","revoke-one","revoke-all"].flatMap(operation=>["timeout","quota-2xx"].map(fault=>({operation,fault}))))("keeps committed $operation/$fault unconfirmed until exact readback",async({operation,fault})=>{
+  const info=vi.spyOn(console,"info").mockImplementation(()=>{});
+  try {
+    const request=await diagnosticMutation(operation);storageFault=fault;commitBeforeFailure=true;
+    expect((await call(request)).code).toBe(503);
+    expect(records.size).toBeGreaterThan(0);
+    expect(info.mock.calls.map(args=>JSON.parse(String(args[0]))).find(x=>x.event==="sync.storage.failure")).toMatchObject({mode:operation,outcome:"unconfirmed"});
+    storageFault="";commitBeforeFailure=false;
+    const read=await call({},"GET");expect(read.code).toBe(200);
+    if(operation==="save")expect(read.body).toMatchObject({blob:request.blob,revision:1});
+    else if(operation==="revoke-all")expect(read.body.epoch).toBe(1);
+    else {expect(read.body.epoch).toBe(0);expect([...records.keys()].some(k=>k.includes(":revoked:"))).toBe(true);}
+    expect((await call(request)).code).toBe(operation==="revoke-one"?200:409);
+  } finally {info.mockRestore();}
 });
